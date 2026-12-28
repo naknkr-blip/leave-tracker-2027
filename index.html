@@ -138,11 +138,45 @@
     .layout {
       display: grid;
       grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
       gap: 16px;
-      align-items: start;
+      align-items: stretch;
     }
 
     .col-left, .col-right {
+      display: contents;
+    }
+
+    .card-top-left {
+      grid-column: 1;
+      grid-row: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card-top-right {
+      grid-column: 2;
+      grid-row: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .col-left-bottom {
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .col-right-bottom {
+      grid-column: 2;
+      grid-row: 2;
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -484,6 +518,15 @@
     @media (max-width: 820px) {
       .layout {
         grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+      .card-top-left,
+      .card-top-right,
+      .col-left-bottom,
+      .col-right-bottom {
+        grid-column: 1;
+        grid-row: auto;
+        height: auto;
       }
       .summary-grid {
         grid-template-columns: 1fr;
@@ -507,19 +550,40 @@
     </header>
 
     <div class="layout">
-      <div class="col-left">
-        <section class="card" aria-label="총 지급 연차">
-          <div class="card-head">
-            <h2 class="card-title">총 지급 연차</h2>
-            <span class="hint">숫자 클릭 후 수정</span>
-          </div>
-          <div class="stat-big">
-            <input type="number" id="allocatedInput" min="0" max="60" step="0.5" value="15" />
-            <span style="font-size:1rem;font-weight:600;">일</span>
-          </div>
-          <div class="stat-sub" id="allocatedHoursText">120시간 (8시간/일 기준)</div>
-        </section>
+      <section class="card card-top-left" aria-label="총 지급 연차">
+        <div class="card-head">
+          <h2 class="card-title">총 지급 연차</h2>
+          <span class="hint">숫자 클릭 후 수정</span>
+        </div>
+        <div class="stat-big">
+          <input type="number" id="allocatedInput" min="0" max="60" step="0.5" value="15" />
+          <span style="font-size:1rem;font-weight:600;">일</span>
+        </div>
+        <div class="stat-sub" id="allocatedHoursText">120시간 (8시간/일 기준)</div>
+      </section>
 
+      <section class="card card-top-right" aria-label="연차 요약">
+        <div class="summary-grid">
+          <div>
+            <div class="hint">사용한 연차</div>
+            <div class="stat-big" id="usedDaysText" style="color:var(--primary);">0일</div>
+            <div class="stat-sub" id="usedHoursText">0시간</div>
+            <div class="breakdown" id="breakdownText"></div>
+          </div>
+          <div>
+            <div class="hint">남은 연차</div>
+            <div class="stat-big" id="remainDaysText">15일</div>
+            <div class="stat-sub" id="remainHoursText">120시간</div>
+          </div>
+          <div>
+            <div class="hint">소진율</div>
+            <div class="stat-big" id="rateText">0%</div>
+            <div class="stat-sub" id="countText">총 0건 등록</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="col-left-bottom">
         <section class="card" aria-label="미니 달력">
           <div class="cal-nav">
             <button type="button" id="prevMonth" aria-label="이전 달">&lt;</button>
@@ -544,28 +608,7 @@
         </section>
       </div>
 
-      <div class="col-right">
-        <section class="card" aria-label="연차 요약">
-          <div class="summary-grid">
-            <div>
-              <div class="hint">사용한 연차</div>
-              <div class="stat-big" id="usedDaysText" style="color:var(--primary);">0일</div>
-              <div class="stat-sub" id="usedHoursText">0시간</div>
-              <div class="breakdown" id="breakdownText"></div>
-            </div>
-            <div>
-              <div class="hint">남은 연차</div>
-              <div class="stat-big" id="remainDaysText">15일</div>
-              <div class="stat-sub" id="remainHoursText">120시간</div>
-            </div>
-            <div>
-              <div class="hint">소진율</div>
-              <div class="stat-big" id="rateText">0%</div>
-              <div class="stat-sub" id="countText">총 0건 등록</div>
-            </div>
-          </div>
-        </section>
-
+      <div class="col-right-bottom">
         <section class="card" aria-label="월별 사용 현황">
           <div class="card-head">
             <h2 class="card-title">월별 사용 현황 (시간)</h2>
