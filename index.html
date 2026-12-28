@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>2027년 연차 관리</title>
 
-  <!-- Bookmark / Tab / Mobile Icons -->
+  <!-- Bookmark / Tab / Mobile Icons (Calendar + 27 SVG) -->
+  <link id="faviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Crect x='10' y='18' width='44' height='36' rx='7' fill='%23ffffff'/%3E%3Crect x='10' y='14' width='44' height='12' rx='6' fill='%233730a3'/%3E%3Ccircle cx='21' cy='14' r='3' fill='%23e0e7ff'/%3E%3Ccircle cx='43' cy='14' r='3' fill='%23e0e7ff'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='21' font-weight='800' fill='%230f172a'%3E27%3C/text%3E%3C/svg%3E" />
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link id="appleIcon" rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
 
   <!-- Open Graph / Link Preview -->
   <meta property="og:type" content="website" />
@@ -101,6 +102,48 @@
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+    }
+
+    details.more-menu {
+      position: relative;
+    }
+
+    details.more-menu > summary {
+      list-style: none;
+    }
+
+    details.more-menu > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .more-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 30;
+      min-width: 152px;
+      padding: 6px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .more-popover button,
+    .more-popover .btn-label {
+      width: 100%;
+      justify-content: flex-start;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .more-popover button:hover,
+    .more-popover .btn-label:hover {
+      background: var(--surface-subtle);
+      border-color: var(--border);
     }
 
     button, .btn-label {
@@ -543,9 +586,15 @@
       </div>
       <div class="header-actions">
         <button type="button" id="themeToggle" aria-label="다크모드 전환">🌙 다크모드</button>
-        <button type="button" id="exportBtn">JSON 내보내기</button>
-        <label class="btn-label" for="importInput">JSON 가져오기</label>
-        <input type="file" id="importInput" accept="application/json" hidden />
+        <button type="button" id="backupBtn" class="primary">💾 백업하기</button>
+        <details class="more-menu">
+          <summary class="btn-label" aria-label="더보기">⋯</summary>
+          <div class="more-popover">
+            <button type="button" id="exportBtn">JSON 내보내기</button>
+            <label class="btn-label" for="importInput">JSON 가져오기</label>
+            <input type="file" id="importInput" accept="application/json" hidden />
+          </div>
+        </details>
       </div>
     </header>
 
@@ -1000,14 +1049,30 @@
       renderAll();
     });
 
-    document.getElementById("exportBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    function downloadBackup(filename) {
+      const payload = {
+        ...state,
+        lastBackupAt: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "leave-tracker-2027-backup.json";
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("backupBtn").addEventListener("click", () => {
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+      downloadBackup(`leave-tracker-2027-${stamp}.json`);
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      downloadBackup("leave-tracker-2027-backup.json");
+      const menu = document.querySelector("details.more-menu");
+      if (menu) menu.open = false;
     });
 
     document.getElementById("importInput").addEventListener("change", async (e) => {
@@ -1030,8 +1095,45 @@
         alert("올바른 JSON 백업 파일이 아닙니다.");
       } finally {
         e.target.value = "";
+        const menu = document.querySelector("details.more-menu");
+        if (menu) menu.open = false;
       }
     });
+
+    (function initCanvasAppleIcon() {
+      try {
+        const appleLink = document.getElementById("appleIcon");
+        if (!appleLink) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = 180;
+        canvas.height = 180;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        ctx.fillStyle = "#4f46e5";
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 180, 180, 38);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(26, 48, 128, 102, 18);
+        ctx.fill();
+
+        ctx.fillStyle = "#3730a3";
+        ctx.beginPath();
+        ctx.roundRect(26, 36, 128, 34, 16);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "800 58px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("27", 90, 110);
+
+        appleLink.href = canvas.toDataURL("image/png");
+      } catch {}
+    })();
 
     initTheme();
     renderAll();
