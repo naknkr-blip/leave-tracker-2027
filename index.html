@@ -396,10 +396,14 @@
       height: 11px;
     }
 
-    .mark-full { color: var(--primary); }
-    .mark-half { color: var(--half); }
-    .mark-quarter { color: var(--quarter); }
-    .mark-field { color: var(--field); }
+    .mark-full { color: rgba(51, 65, 85, 0.8); }
+    .mark-half { color: rgba(51, 65, 85, 0.8); }
+    .mark-quarter { color: rgba(51, 65, 85, 0.8); }
+    .mark-field { color: rgba(51, 65, 85, 0.8); }
+    [data-theme="dark"] .mark-full,
+    [data-theme="dark"] .mark-half,
+    [data-theme="dark"] .mark-quarter,
+    [data-theme="dark"] .mark-field { color: rgba(226, 232, 240, 0.8); }
 
     .legend {
       display: flex;
@@ -672,9 +676,8 @@
 
   
     .day.temp-holiday {
-      color: var(--temp-holiday);
-      background: var(--temp-holiday-bg);
-      border-color: rgba(217, 70, 239, 0.48);
+      background: rgba(244, 114, 182, 0.18);
+      border-color: rgba(236, 72, 153, 0.55);
     }
     .team-dots {
       display: flex;
@@ -852,7 +855,8 @@
             <span class="legend-item"><span class="mark-half">■</span> 반차 4h</span>
             <span class="legend-item"><span class="mark-quarter">◆</span> 반반차 2h</span>
             <span class="legend-item"><span class="mark-field">◇</span> 외근</span>
-            <span class="legend-item"><span style="color:var(--holiday);font-weight:700;">●</span> 공휴일</span>
+            <span class="legend-item" style="flex-basis:100%;height:0;margin:0;padding:0;overflow:hidden;"></span>
+            <span class="legend-item"><span style="color:var(--holiday);font-weight:700;">★</span> 공휴일</span>
             <span class="legend-item"><span style="color:var(--temp-holiday);font-weight:700;">★</span> 임시휴일</span>
           </div>
           <div class="team-legend" id="teamShareBar">
@@ -1030,6 +1034,13 @@
     const TEAM_UIDS_KEY = "leave_tracker_team_uids_v1";
     const TEAM_LABEL_KEY = "leave_tracker_team_label_v1";
     const TEAM_COLORS = ["#0ea5e9", "#a855f7", "#ec4899"];
+    function getMemberColor(label, fallbackIdx = 0) {
+      const name = String(label || "");
+      if (name.includes("나은")) return "var(--half)";
+      if (name.includes("낙")) return "#0ea5e9";
+      if (name.includes("혜수")) return "#a855f7";
+      return TEAM_COLORS[fallbackIdx % TEAM_COLORS.length];
+    }
     let teamMembersCache = [];
 
     function defaultState() {
@@ -1190,7 +1201,7 @@
         teamMembersCache.forEach((m, idx) => {
           const tEntry = m.entries?.[dateStr];
           if (tEntry && LEAVE_META[tEntry.type]) {
-            teamHits.push({ label: m.label, color: TEAM_COLORS[idx % TEAM_COLORS.length], typeLabel: LEAVE_META[tEntry.type].label });
+            teamHits.push({ label: m.label, color: getMemberColor(m.label, idx), typeLabel: LEAVE_META[tEntry.type].label });
           }
         });
 
@@ -1216,7 +1227,7 @@
 
         const markSpan = document.createElement("span");
         markSpan.className = "day-mark" + (meta ? ` ${meta.cls}` : "");
-        markSpan.textContent = meta ? meta.symbol : (tempHolidayName ? "★" : "");
+        markSpan.textContent = meta ? meta.symbol : "";
 
         const dotsSpan = document.createElement("span");
         dotsSpan.className = "team-dots";
@@ -1972,9 +1983,9 @@
       if (!bar) return;
       const session = getAuthSession();
       const myLabel = (localStorage.getItem(TEAM_LABEL_KEY) || session?.email?.split("@")[0] || "나").trim();
-      const items = [`<span><i class="team-dot" style="background:var(--primary)"></i> ${escapeHtml(myLabel)}(내 연차)</span>`];
+      const items = [`<span><i class="team-dot" style="background:${getMemberColor(myLabel, 0)}"></i> ${escapeHtml(myLabel)}(내 연차)</span>`];
       teamMembersCache.forEach((m, idx) => {
-        items.push(`<span><i class="team-dot" style="background:${TEAM_COLORS[idx % TEAM_COLORS.length]}"></i> ${escapeHtml(m.label)}</span>`);
+        items.push(`<span><i class="team-dot" style="background:${getMemberColor(m.label, idx + 1)}"></i> ${escapeHtml(m.label)}</span>`);
       });
       bar.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${items.join("")}</div><button type="button" id="refreshTeamBtn" style="padding:4px 8px;font-size:0.75rem;">새로고침</button>`;
       document.getElementById("refreshTeamBtn")?.addEventListener("click", () => fetchTeamLeaves().catch(() => {}));
