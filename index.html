@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>연차 관리</title>
+  <title>2027년 연차 관리</title>
 
   <!-- Bookmark / Tab / Mobile Icons (Calendar + 27 SVG) -->
   <link id="faviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Crect x='10' y='18' width='44' height='36' rx='7' fill='%23ffffff'/%3E%3Crect x='10' y='14' width='44' height='12' rx='6' fill='%233730a3'/%3E%3Ccircle cx='21' cy='14' r='3' fill='%23e0e7ff'/%3E%3Ccircle cx='43' cy='14' r='3' fill='%23e0e7ff'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='21' font-weight='800' fill='%230f172a'%3E27%3C/text%3E%3C/svg%3E" />
@@ -582,7 +582,7 @@
     <header>
       <div>
         <h1>2027년 연차 관리</h1>
-        <p>연차(8h) · 반차(4h) · 반반차(2h) 기록 및 국가공휴일 캘린더</p>
+        <p>연차(8h) · 반차(4h) · 반반차(2h) 기록 및 국가공휴일 캘린더 · <span id="syncStatusText">로컬 저장 모드</span></p>
       </div>
       <div class="header-actions">
         <button type="button" id="themeToggle" aria-label="다크모드 전환">🌙 다크모드</button>
@@ -590,6 +590,10 @@
         <details class="more-menu">
           <summary class="btn-label" aria-label="더보기">⋯</summary>
           <div class="more-popover">
+            <button type="button" id="pullSheetBtn">☁️ 시트 불러오기</button>
+            <button type="button" id="pushSheetBtn">☁️ 시트 저장</button>
+            <button type="button" id="sheetConfigBtn">⚙️ 시트 URL 설정</button>
+            <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
             <button type="button" id="exportBtn">JSON 내보내기</button>
             <label class="btn-label" for="importInput">JSON 가져오기</label>
             <input type="file" id="importInput" accept="application/json" hidden />
@@ -709,9 +713,35 @@
     </form>
   </dialog>
 
+
+  <dialog id="sheetDialog">
+    <form method="dialog" id="sheetForm">
+      <div class="card-head" style="margin-bottom:6px;">
+        <h3 class="card-title">구글 시트 연동 설정</h3>
+        <button type="button" id="closeSheetDialog" aria-label="닫기">✕</button>
+      </div>
+      <div class="hint" style="margin-bottom:12px;">
+        Apps Script 웹 앱 URL(<code>.../exec</code>)을 입력하면 PC와 휴대폰 간 최신 연차 데이터를 수동으로 주고받을 수 있습니다.
+      </div>
+      <div class="field">
+        <label for="sheetUrlInput">Apps Script 웹 앱 URL</label>
+        <input type="url" id="sheetUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="danger" id="clearSheetUrlBtn">연동 해제</button>
+        <div class="dialog-actions-right">
+          <button type="button" id="cancelSheetDialog">취소</button>
+          <button type="submit" class="primary">저장</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     const STORAGE_KEY = "leave_tracker_2027_v1";
     const THEME_KEY = "leave_tracker_theme_v1";
+    const SHEET_URL_KEY = "leave_tracker_sheet_url_v1";
+    const SYNC_META_KEY = "leave_tracker_sync_meta_v1";
 
     const HOLIDAYS_2027 = {
       "2027-01-01": "신정",
@@ -1135,7 +1165,137 @@
       } catch {}
     })();
 
+
+    function getSheetUrl() {
+      return (localStorage.getItem(SHEET_URL_KEY) || "").trim();
+    }
+
+    function setSyncStatus(text) {
+      const el = document.getElementById("syncStatusText");
+      if (el) el.textContent = text;
+    }
+
+    function updateSyncStatusFromMeta() {
+      const url = getSheetUrl();
+      const metaRaw = localStorage.getItem(SYNC_META_KEY);
+      if (!url) {
+        setSyncStatus("로컬 저장 모드");
+        return;
+      }
+      if (metaRaw) {
+        try {
+          const meta = JSON.parse(metaRaw);
+          if (meta.updatedAt) {
+            const dt = new Date(meta.updatedAt);
+            const label = Number.isNaN(dt.getTime()) ? meta.updatedAt : dt.toLocaleString("ko-KR");
+            setSyncStatus(`시트 연동됨 · 최근 동기화 ${label}`);
+            return;
+          }
+        } catch {}
+      }
+      setSyncStatus("시트 연동됨");
+    }
+
+    function closeMoreMenu() {
+      const menu = document.querySelector("details.more-menu");
+      if (menu) menu.open = false;
+    }
+
+    async function pullFromSheet() {
+      const url = getSheetUrl();
+      if (!url) {
+        openSheetDialog();
+        return;
+      }
+      setSyncStatus("시트에서 불러오는 중...");
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("불러오기 실패");
+      const data = await res.json();
+      state = {
+        allocatedDays: Number.isFinite(Number(data.allocatedDays)) ? Number(data.allocatedDays) : 15,
+        entries: data.entries && typeof data.entries === "object" ? data.entries : {}
+      };
+      saveState();
+      localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt: data.updatedAt || new Date().toISOString() }));
+      renderAll();
+      updateSyncStatusFromMeta();
+      alert("구글 시트에서 최신 데이터를 불러왔습니다.");
+    }
+
+    async function pushToSheet() {
+      const url = getSheetUrl();
+      if (!url) {
+        openSheetDialog();
+        return;
+      }
+      setSyncStatus("시트에 저장하는 중...");
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(state)
+      });
+      if (!res.ok) throw new Error("저장 실패");
+      const data = await res.json().catch(() => ({}));
+      localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt: data.updatedAt || new Date().toISOString() }));
+      updateSyncStatusFromMeta();
+      alert("구글 시트에 현재 연차 데이터를 저장했습니다.");
+    }
+
+    const sheetDialog = document.getElementById("sheetDialog");
+
+    function openSheetDialog() {
+      closeMoreMenu();
+      document.getElementById("sheetUrlInput").value = getSheetUrl();
+      if (typeof sheetDialog.showModal === "function") {
+        sheetDialog.showModal();
+      }
+    }
+
+    document.getElementById("sheetConfigBtn").addEventListener("click", openSheetDialog);
+    document.getElementById("closeSheetDialog").addEventListener("click", () => sheetDialog.close());
+    document.getElementById("cancelSheetDialog").addEventListener("click", () => sheetDialog.close());
+
+    document.getElementById("clearSheetUrlBtn").addEventListener("click", () => {
+      localStorage.removeItem(SHEET_URL_KEY);
+      localStorage.removeItem(SYNC_META_KEY);
+      sheetDialog.close();
+      updateSyncStatusFromMeta();
+    });
+
+    document.getElementById("sheetForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = document.getElementById("sheetUrlInput").value.trim();
+      if (val) {
+        localStorage.setItem(SHEET_URL_KEY, val);
+      } else {
+        localStorage.removeItem(SHEET_URL_KEY);
+      }
+      sheetDialog.close();
+      updateSyncStatusFromMeta();
+    });
+
+    document.getElementById("pullSheetBtn").addEventListener("click", async () => {
+      closeMoreMenu();
+      try {
+        await pullFromSheet();
+      } catch {
+        updateSyncStatusFromMeta();
+        alert("시트 불러오기에 실패했습니다. 웹 앱 URL과 배포 권한을 확인해 주세요.");
+      }
+    });
+
+    document.getElementById("pushSheetBtn").addEventListener("click", async () => {
+      closeMoreMenu();
+      try {
+        await pushToSheet();
+      } catch {
+        updateSyncStatusFromMeta();
+        alert("시트 저장에 실패했습니다. 웹 앱 URL과 배포 권한을 확인해 주세요.");
+      }
+    });
+
     initTheme();
+    updateSyncStatusFromMeta();
     renderAll();
   </script>
 </body>
