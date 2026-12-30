@@ -662,6 +662,49 @@
       text-decoration: underline;
     }
 
+  
+    .day.temp-holiday {
+      background: rgba(217, 119, 6, 0.12);
+      border-color: rgba(217, 119, 6, 0.45);
+    }
+    .team-dots {
+      display: flex;
+      gap: 2px;
+      align-items: center;
+      justify-content: center;
+      min-height: 8px;
+    }
+    .team-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .team-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .temp-pill {
+      display: inline-block;
+      margin-top: 4px;
+      margin-left: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(217, 119, 6, 0.15);
+      color: var(--quarter);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
   </style>
 </head>
 <body>
@@ -782,7 +825,11 @@
             <span class="legend-item"><span class="mark-quarter">◆</span> 반반차 2h</span>
             <span class="legend-item"><span style="color:var(--holiday);font-weight:700;">●</span> 공휴일</span>
           </div>
-          <div class="hint" style="margin-top:8px;text-align:center;">날짜를 클릭해 연차를 등록하거나 수정하세요</div>
+          <div class="team-legend" id="teamShareBar">
+            <span class="hint">팀원 연차 공유(읽기 전용): 설정에서 UID 추가</span>
+            <button type="button" id="refreshTeamBtn" style="padding:4px 8px;font-size:0.75rem;">새로고침</button>
+          </div>
+          <div class="hint" style="margin-top:8px;text-align:center;">날짜를 클릭해 연차 또는 임시휴일을 등록·수정하세요</div>
         </section>
       </div>
 
@@ -828,6 +875,14 @@
         <input type="text" id="leaveMemo" maxlength="60" placeholder="예: 병원 방문, 여행" />
       </div>
 
+      <div class="field" style="padding:10px 12px;border-radius:12px;background:var(--surface-subtle);border:1px solid var(--border);">
+        <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);cursor:pointer;">
+          <input type="checkbox" id="tempHolidayCheck" style="width:auto;" />
+          <span>임시휴일로 표시 (달력 공유)</span>
+        </label>
+        <input type="text" id="tempHolidayLabel" maxlength="30" placeholder="예: 회사 임시휴일, 재량휴무" style="margin-top:8px;" />
+      </div>
+
       <div class="dialog-actions">
         <button type="button" class="danger" id="deleteEntryBtn">삭제</button>
         <div class="dialog-actions-right">
@@ -863,6 +918,14 @@
       <div class="field">
         <label for="rtdbPathInput">데이터 경로 (개인용)</label>
         <input type="text" id="rtdbPathInput" placeholder="leave_2027_solo" />
+      </div>
+      <div class="field">
+        <label for="teamLabelInput">내 이름/별칭 (달력 공유 표시용)</label>
+        <input type="text" id="teamLabelInput" maxlength="16" placeholder="예: 나, 김OO" />
+      </div>
+      <div class="field">
+        <label for="teamUidsInput">공유할 팀원 UID 목록 (최대 2명 추가, 쉼표로 구분)</label>
+        <input type="text" id="teamUidsInput" placeholder="uid2, uid3" />
       </div>
       <div class="field" style="display:flex;align-items:center;gap:8px;margin-top:8px;">
         <input type="checkbox" id="autoSyncCheckbox" style="width:auto;" checked />
@@ -921,19 +984,24 @@
       "2027-02-08": "설날 연휴",
       "2027-02-09": "대체공휴일(설날)",
       "2027-03-01": "삼일절",
+      "2027-05-01": "노동절",
+      "2027-05-03": "대체공휴일(노동절)",
       "2027-05-05": "어린이날",
       "2027-05-13": "부처님오신날",
       "2027-06-06": "현충일",
+      "2027-07-17": "제헌절",
+      "2027-07-19": "대체공휴일(제헌절)",
       "2027-08-15": "광복절",
       "2027-08-16": "대체공휴일(광복절)",
+      "2027-09-14": "추석 연휴",
+      "2027-09-15": "추석",
+      "2027-09-16": "추석 연휴",
       "2027-10-03": "개천절",
       "2027-10-04": "대체공휴일(개천절)",
       "2027-10-09": "한글날",
       "2027-10-11": "대체공휴일(한글날)",
-      "2027-10-14": "추석 연휴",
-      "2027-10-15": "추석",
-      "2027-10-16": "추석 연휴",
-      "2027-12-25": "기독탄신일"
+      "2027-12-25": "기독탄신일",
+      "2027-12-27": "대체공휴일(기독탄신일)"
     };
 
     const LEAVE_META = {
@@ -942,8 +1010,13 @@
       quarter: { label: "반반차", hours: 2, symbol: "◆", cls: "mark-quarter", badge: "quarter" }
     };
 
+    const TEAM_UIDS_KEY = "leave_tracker_team_uids_v1";
+    const TEAM_LABEL_KEY = "leave_tracker_team_label_v1";
+    const TEAM_COLORS = ["#0ea5e9", "#a855f7", "#ec4899"];
+    let teamMembersCache = [];
+
     function defaultState() {
-      return { allocatedDays: 15, entries: {} };
+      return { allocatedDays: 15, entries: {}, customHolidays: {} };
     }
 
     function loadState() {
@@ -953,7 +1026,8 @@
         const parsed = JSON.parse(raw);
         return {
           allocatedDays: Number.isFinite(Number(parsed.allocatedDays)) ? Number(parsed.allocatedDays) : 15,
-          entries: parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {}
+          entries: parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {},
+          customHolidays: parsed.customHolidays && typeof parsed.customHolidays === "object" ? parsed.customHolidays : {}
         };
       } catch {
         return defaultState();
@@ -1085,8 +1159,17 @@
         const dateStr = formatDate(year, currentMonth, day);
         const dow = new Date(year, currentMonth, day).getDay();
         const holidayName = HOLIDAYS_2027[dateStr];
+        const tempHolidayName = state.customHolidays?.[dateStr];
         const entry = state.entries[dateStr];
         const meta = entry ? LEAVE_META[entry.type] : null;
+
+        const teamHits = [];
+        teamMembersCache.forEach((m, idx) => {
+          const tEntry = m.entries?.[dateStr];
+          if (tEntry && LEAVE_META[tEntry.type]) {
+            teamHits.push({ label: m.label, color: TEAM_COLORS[idx % TEAM_COLORS.length], typeLabel: LEAVE_META[tEntry.type].label });
+          }
+        });
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1094,12 +1177,15 @@
         if (dow === 0) btn.classList.add("sun");
         if (dow === 6) btn.classList.add("sat");
         if (holidayName) btn.classList.add("holiday");
+        if (tempHolidayName) btn.classList.add("temp-holiday");
         if (dateStr === todayStr) btn.classList.add("today");
         if (dateStr === selectedDate) btn.classList.add("selected");
 
         const tooltipParts = [dateStr];
         if (holidayName) tooltipParts.push(`공휴일: ${holidayName}`);
-        if (meta) tooltipParts.push(`${meta.label} (${meta.hours}h)${entry.memo ? " - " + entry.memo : ""}`);
+        if (tempHolidayName) tooltipParts.push(`임시휴일: ${tempHolidayName}`);
+        if (meta) tooltipParts.push(`내 연차: ${meta.label} (${meta.hours}h)${entry.memo ? " - " + entry.memo : ""}`);
+        teamHits.forEach((th) => tooltipParts.push(`${th.label}: ${th.typeLabel}`));
         btn.title = tooltipParts.join(" | ");
 
         const numSpan = document.createElement("span");
@@ -1107,9 +1193,18 @@
 
         const markSpan = document.createElement("span");
         markSpan.className = "day-mark" + (meta ? ` ${meta.cls}` : "");
-        markSpan.textContent = meta ? meta.symbol : "";
+        markSpan.textContent = meta ? meta.symbol : (tempHolidayName ? "★" : "");
 
-        btn.append(numSpan, markSpan);
+        const dotsSpan = document.createElement("span");
+        dotsSpan.className = "team-dots";
+        teamHits.slice(0, 3).forEach((th) => {
+          const dEl = document.createElement("span");
+          dEl.className = "team-dot";
+          dEl.style.background = th.color;
+          dotsSpan.appendChild(dEl);
+        });
+
+        btn.append(numSpan, markSpan, dotsSpan);
         btn.addEventListener("click", () => openDialog(dateStr));
         grid.appendChild(btn);
       }
@@ -1209,9 +1304,15 @@
       holidayWrap.innerHTML = holidayName ? `<div class="holiday-pill">공휴일: ${holidayName}</div>` : "";
 
       const existing = state.entries[dateStr];
+      const tempHolidayName = state.customHolidays?.[dateStr] || "";
+      if (tempHolidayName) {
+        holidayWrap.innerHTML += `<div class="temp-pill">임시휴일: ${escapeHtml(tempHolidayName)}</div>`;
+      }
       document.getElementById("leaveType").value = existing?.type || "full";
       document.getElementById("leaveMemo").value = existing?.memo || "";
-      document.getElementById("deleteEntryBtn").style.visibility = existing ? "visible" : "hidden";
+      document.getElementById("tempHolidayCheck").checked = Boolean(tempHolidayName);
+      document.getElementById("tempHolidayLabel").value = tempHolidayName;
+      document.getElementById("deleteEntryBtn").style.visibility = (existing || tempHolidayName) ? "visible" : "hidden";
 
       if (typeof dialog.showModal === "function") {
         dialog.showModal();
@@ -1259,6 +1360,7 @@
     document.getElementById("deleteEntryBtn").addEventListener("click", () => {
       if (!selectedDate) return;
       delete state.entries[selectedDate];
+      if (state.customHolidays) delete state.customHolidays[selectedDate];
       saveState();
       dialog.close();
       renderAll();
@@ -1269,7 +1371,17 @@
       if (!selectedDate) return;
       const type = document.getElementById("leaveType").value;
       const memo = document.getElementById("leaveMemo").value.trim();
-      state.entries[selectedDate] = { type, memo };
+      const isTemp = document.getElementById("tempHolidayCheck").checked;
+      const tempLabel = document.getElementById("tempHolidayLabel").value.trim() || "임시휴일";
+      if (memo || type) {
+        state.entries[selectedDate] = { type, memo };
+      }
+      if (!state.customHolidays) state.customHolidays = {};
+      if (isTemp) {
+        state.customHolidays[selectedDate] = tempLabel;
+      } else {
+        delete state.customHolidays[selectedDate];
+      }
       saveState();
       dialog.close();
       renderAll();
@@ -1553,7 +1665,8 @@
       }
       state = {
         allocatedDays: Number.isFinite(Number(data.allocatedDays)) ? Number(data.allocatedDays) : 15,
-        entries: data.entries && typeof data.entries === "object" ? data.entries : {}
+        entries: data.entries && typeof data.entries === "object" ? data.entries : {},
+        customHolidays: data.customHolidays && typeof data.customHolidays === "object" ? data.customHolidays : {}
       };
       saveState({ skipAutoSync: true });
       const updatedAt = data.updatedAt || new Date().toISOString();
@@ -1581,8 +1694,10 @@
       const now = new Date().toISOString();
       const payload = {
         email: session.email,
+        label: (localStorage.getItem(TEAM_LABEL_KEY) || session.email.split("@")[0] || "팀원").trim(),
         allocatedDays: state.allocatedDays,
         entries: state.entries,
+        customHolidays: state.customHolidays || {},
         updatedAt: now
       };
       const res = await fetch(endpoint, {
@@ -1656,6 +1771,8 @@
       document.getElementById("rtdbUrlInput").value = getRtdbUrl();
       document.getElementById("rtdbPathInput").value = localStorage.getItem(RTDB_PATH_KEY) || "leave_2027_solo";
       document.getElementById("autoSyncCheckbox").checked = isAutoSyncEnabled();
+      document.getElementById("teamLabelInput").value = localStorage.getItem(TEAM_LABEL_KEY) || "";
+      document.getElementById("teamUidsInput").value = localStorage.getItem(TEAM_UIDS_KEY) || "";
       if (rtdbDialog && typeof rtdbDialog.showModal === "function") {
         rtdbDialog.showModal();
       }
@@ -1682,7 +1799,11 @@
       const urlVal = document.getElementById("rtdbUrlInput").value.trim().replace(/\/+$/, "");
       const pathVal = document.getElementById("rtdbPathInput").value.trim();
       const autoSync = document.getElementById("autoSyncCheckbox").checked;
+      const teamLabel = document.getElementById("teamLabelInput").value.trim();
+      const teamUids = document.getElementById("teamUidsInput").value.trim();
       localStorage.setItem(AUTO_SYNC_KEY, String(autoSync));
+      localStorage.setItem(TEAM_LABEL_KEY, teamLabel);
+      localStorage.setItem(TEAM_UIDS_KEY, teamUids);
       if (apiKeyVal) localStorage.setItem(FB_API_KEY_STORAGE, apiKeyVal);
       else localStorage.removeItem(FB_API_KEY_STORAGE);
       if (authDomainVal) localStorage.setItem(FB_AUTH_DOMAIN_STORAGE, authDomainVal);
@@ -1806,14 +1927,64 @@
     const origRtdbSubmitClose = () => { updateGateConfigHint(); };
     document.getElementById("rtdbForm")?.addEventListener("submit", origRtdbSubmitClose);
 
+
+    function renderTeamShareBar() {
+      const bar = document.getElementById("teamShareBar");
+      if (!bar) return;
+      const session = getAuthSession();
+      const myLabel = (localStorage.getItem(TEAM_LABEL_KEY) || session?.email?.split("@")[0] || "나").trim();
+      const items = [`<span><i class="team-dot" style="background:var(--primary)"></i> ${escapeHtml(myLabel)}(내 연차)</span>`];
+      teamMembersCache.forEach((m, idx) => {
+        items.push(`<span><i class="team-dot" style="background:${TEAM_COLORS[idx % TEAM_COLORS.length]}"></i> ${escapeHtml(m.label)}</span>`);
+      });
+      bar.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">${items.join("")}</div><button type="button" id="refreshTeamBtn" style="padding:4px 8px;font-size:0.75rem;">새로고침</button>`;
+      document.getElementById("refreshTeamBtn")?.addEventListener("click", () => fetchTeamLeaves().catch(() => {}));
+    }
+
+    async function fetchTeamLeaves() {
+      const base = getRtdbUrl();
+      const session = await refreshIdTokenIfNeeded();
+      if (!base || !session) {
+        teamMembersCache = [];
+        renderTeamShareBar();
+        return;
+      }
+      const rawUids = (localStorage.getItem(TEAM_UIDS_KEY) || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((uid) => uid && uid !== session.localId)
+        .slice(0, 2);
+
+      const results = [];
+      for (const uid of rawUids) {
+        try {
+          const endpoint = `${base}/users/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(session.idToken)}`;
+          const res = await fetch(endpoint, { cache: "no-store" });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && typeof data === "object") {
+            const label = data.label || data.email?.split("@")[0] || uid.slice(0, 6);
+            results.push({ uid, label, entries: data.entries || {} });
+            if (data.customHolidays && typeof data.customHolidays === "object") {
+              state.customHolidays = { ...(state.customHolidays || {}), ...data.customHolidays };
+            }
+          }
+        } catch {}
+      }
+      teamMembersCache = results;
+      renderTeamShareBar();
+      renderCalendar();
+    }
+
     try { initTheme(); } catch {}
     try { renderAuthUi(); } catch {}
     try { syncGateModeUi(); } catch {}
     try { syncGateVisibility(); } catch {}
     try { updateSyncStatusFromMeta(); } catch {}
     try { renderAll(); } catch {}
+    try { renderTeamShareBar(); } catch {}
     if (getRtdbUrl() && getAuthSession() && isAutoSyncEnabled()) {
-      pullFromCloud({ silent: true }).catch(() => {
+      pullFromCloud({ silent: true }).then(() => fetchTeamLeaves()).catch(() => {
         updateSyncStatusFromMeta();
       });
     }
